@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Expert Glass Weather Dashboard</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        /* --- 1. GLOBAL & THEME --- */
+        :root {
+            /* Made glass slightly darker for better contrast against brighter background */
+            --glass-bg: rgba(20, 20, 30, 0.5); 
+            --glass-card: rgba(255, 255, 255, 0.1);
+            --glass-border: rgba(255, 255, 255, 0.2);
+            --text-main: #ffffff;
+            --text-secondary: rgba(255, 255, 255, 0.8);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', sans-serif; }
+
+        body {
+            min-height: 100vh;
+            color: var(--text-main);
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden; 
+        }
+
+        /* --- NEW: DYNAMIC BACKGROUND CONTAINER --- */
+        .background-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+        }
+
+        .bg-layer {
+            position: absolute;
+            top: -10px; left: -10px; right: -10px; bottom: -10px;
+            background-size: cover;
+            background-position: center;
+            /* --- CHANGE HERE: Reduced blur from 12px to 4px for clearer images --- */
+            filter: blur(4px) brightness(0.7); 
+            opacity: 0;
+            animation: imageCycle 12s infinite linear; /* Slowed down cycle to 12s (4s per image) */
+            transition: opacity 2s ease;
+        }
+
+        /* HD Image URLs */
+        /* --- CHANGE HERE: New HD Rain Image --- */
+       
+        .bg-winter { background-image: url('https://images.unsplash.com/photo-1483921020237-2ff51e8e4b22?q=80&w=1920');  }
+
+        /* Animation to switch images smoothly */
+        @keyframes imageCycle {
+            0%, 100% { opacity: 1; z-index: 1; } 
+       
+        }
+
+
+        /* --- 2. DASHBOARD LAYOUT --- */
+        .dashboard {
+            width: 100%;
+            max-width: 1100px;
+            /* Strong blur on the dashboard itself so text is readable */
+            background: var(--glass-bg);
+            backdrop-filter: blur(25px); 
+            -webkit-backdrop-filter: blur(25px);
+            border: 1px solid var(--glass-border);
+            border-radius: 30px;
+            padding: 30px;
+            display: grid;
+            grid-template-columns: 300px 1fr; 
+            gap: 30px;
+            box-shadow: 0 25px 45px rgba(0,0,0,0.5); 
+            height: 90vh; 
+            overflow: hidden;
+        }
+
+        /* --- LEFT PANEL (Current Weather) --- */
+        .left-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            height: 100%;
+            overflow-y: auto;
+            scrollbar-width: none; 
+        }
+        .left-panel::-webkit-scrollbar { display: none; }
+
+        .search-container {
+            position: relative;
+        }
+
+        .search-bar {
+            width: 100%;
+            background: rgba(255,255,255,0.1);
+            border: 1px solid var(--glass-border);
+            border-radius: 15px;
+            padding: 12px 15px;
+            color: white;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .search-bar input {
+            background: transparent;
+            border: none;
+            outline: none;
+            color: white;
+            width: 100%;
+        }
+
+        .suggestions {
+            position: absolute;
+            top: 100%;
+            left: 0;
+            width: 100%;
+            background: rgba(20, 20, 30, 0.95);
+            border-radius: 10px;
+            margin-top: 5px;
+            list-style: none;
+            display: none;
+            z-index: 10;
+            overflow: hidden;
+        }
+
+        .suggestions li {
+            padding: 10px;
+            cursor: pointer;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            font-size: 0.9rem;
+        }
+        .suggestions li:hover { background: rgba(255,255,255,0.2); }
+
+        .main-card {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            justify-content: center;
+            background: rgba(255,255,255,0.05);
+            border-radius: 20px;
+            padding: 20px;
+            border: 1px solid var(--glass-border);
+        }
+
+        .weather-icon img { width: 150px; filter: drop-shadow(0 0 15px rgba(255,255,255,0.3)); }
+        .temp-display { font-size: 4rem; font-weight: bold; margin: 10px 0; line-height: 1; }
+        .weather-desc { font-size: 1.2rem; text-transform: capitalize; margin-bottom: 5px; }
+        .date-info { color: var(--text-secondary); font-size: 0.9rem; }
+        .location-display { font-size: 1.1rem; font-weight: 600; margin-top: 10px; }
+
+        /* --- RIGHT PANEL (Stats & Charts) --- */
+        .right-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            overflow-y: auto; 
+            padding-right: 10px;
+        }
+
+        /* Scrollbar styling */
+        .right-panel::-webkit-scrollbar { width: 6px; }
+        .right-panel::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 3px; }
+
+        /* Section 1: Highlights Grid */
+        .section-title { font-size: 1.1rem; font-weight: 600; margin-bottom: 15px; }
+
+        .highlights-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr); 
+            gap: 15px;
+        }
+
+        .card {
+            background: var(--glass-card);
+            padding: 15px;
+            border-radius: 15px;
+            border: 1px solid var(--glass-border);
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            transition: transform 0.2s;
+        }
+        .card:hover { transform: translateY(-3px); background: rgba(255,255,255,0.2); }
+
+        .card-title { font-size: 0.85rem; color: var(--text-secondary); }
+        .card-value { font-size: 1.4rem; font-weight: 600; }
+        .card-sub { font-size: 0.8rem; }
+
+        /* Section 2: Chart Container */
+        .chart-container {
+            background: var(--glass-card);
+            border-radius: 20px;
+            padding: 20px;
+            border: 1px solid var(--glass-border);
+            height: 250px;
+            position: relative;
+        }
+
+        /* Section 3: 7-Day Forecast Row */
+        .forecast-row {
+            display: flex;
+            justify-content: space-between;
+            gap: 10px;
+        }
+        .day-card {
+            flex: 1;
+            background: rgba(255,255,255,0.05);
+            border-radius: 12px;
+            padding: 10px 5px;
+            text-align: center;
+            font-size: 0.9rem;
+            border: 1px solid var(--glass-border);
+        }
+        .day-card i { font-size: 1.2rem; margin: 8px 0; }
+
+        /* RESPONSIVE */
+        @media (max-width: 900px) {
+            .dashboard { 
+                grid-template-columns: 1fr; 
+                height: auto; 
+                overflow: visible;
+                max-width: 500px;
+                backdrop-filter: blur(15px); 
+            }
+            .highlights-grid { grid-template-columns: 1fr 1fr; }
+            .forecast-row { flex-wrap: wrap; }
+            .day-card { min-width: 60px; }
+            .right-panel { overflow: visible; }
+            body { align-items: flex-start; overflow-y: auto; }
+            /* Reduced blur on mobile as well */
+            .bg-layer { filter: blur(2px) brightness(0.6); } 
+        }
+    </style>
+</head>
+<body>
+
+<div class="background-container">
+    <div class="bg-layer bg-rain"></div>
+    <div class="bg-layer bg-spring"></div>
+    <div class="bg-layer bg-winter"></div>
+</div>
+
+<div class="dashboard">
+    <div class="left-panel">
+        <div class="search-container">
+            <div class="search-bar">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <input type="text" id="cityInput" placeholder="Search city..." autocomplete="off">
+            </div>
+            <ul class="suggestions" id="suggestions"></ul>
+        </div>
+
+        <div class="main-card">
+            <div class="date-info" id="currentDate">Monday, 12:00 PM</div>
+            <div class="location-display" id="locationDisplay">--</div>
+            
+            <div class="weather-icon">
+                <i id="mainIcon" class="fa-solid fa-cloud" style="font-size: 100px; margin: 30px 0;"></i>
+            </div>
+            
+            <div class="temp-display" id="mainTemp">--°</div>
+            <div class="weather-desc" id="weatherDesc">--</div>
+        </div>
+    </div>
+
+    <div class="right-panel">
+        
+        <div>
+            <div class="section-title">Today's Highlights</div>
+            <div class="highlights-grid">
+                <div class="card">
+                    <span class="card-title">UV Index</span>
+                    <span class="card-value" id="uvValue">--</span>
+                    <span class="card-sub" id="uvStatus">Low</span>
+                </div>
+                <div class="card">
+                    <span class="card-title">Wind Status</span>
+                    <span class="card-value" id="windValue">-- <span style="font-size:1rem">km/h</span></span>
+                    <span class="card-sub" id="windDir">Direction: --</span>
+                </div>
+                <div class="card">
+                    <span class="card-title">Sunrise & Sunset</span>
+                    <span class="card-value" style="font-size:1.1rem" id="sunrise">--</span>
+                    <span class="card-sub" id="sunset">--</span>
+                </div>
+                <div class="card">
+                    <span class="card-title">Humidity</span>
+                    <span class="card-value" id="humidity">--%</span>
+                    <span class="card-sub">Dew Point: --</span>
+                </div>
+                <div class="card">
+                    <span class="card-title">Visibility</span>
+                    <span class="card-value" id="visibility">-- km</span>
+                    <span class="card-sub">Clear Air</span>
+                </div>
+                <div class="card">
+                    <span class="card-title">Pressure</span>
+                    <span class="card-value" id="pressure">-- hPa</span>
+                    <span class="card-sub">Normal</span>
+                </div>
+            </div>
+        </div>
+
+        <div>
+            <div class="section-title">24-Hour Temperature Trend</div>
+            <div class="chart-container">
+                <canvas id="tempChart"></canvas>
+            </div>
+        </div>
+
+        <div>
+            <div class="section-title">7-Day Forecast</div>
+            <div class="forecast-row" id="forecastRow">
+                </div>
+        </div>
+
+    </div>
+</div>
+
+<script>
+    // --- 1. SETUP & VARS ---
+    const cityInput = document.getElementById('cityInput');
+    const suggestions = document.getElementById('suggestions');
+    let debounceTimer;
+    let tempChartInstance = null; // Store chart instance to destroy/update later
+
+    // --- 2. EVENT LISTENERS ---
+    cityInput.addEventListener('input', () => {
+        clearTimeout(debounceTimer);
+        const query = cityInput.value.trim();
+        if(query.length < 2) {
+            suggestions.style.display = 'none';
+            return;
+        }
+        debounceTimer = setTimeout(() => fetchSuggestions(query), 300);
+    });
+
+    document.addEventListener('click', (e) => {
+        if(!e.target.closest('.search-container')) suggestions.style.display = 'none';
+    });
+
+    // Initialize with a default city
+    fetchWeatherData(40.71, -74.01, "New York", "USA");
+
+    // --- 3. FUNCTIONS ---
+
+    async function fetchSuggestions(query) {
+        const url = `https://geocoding-api.open-meteo.com/v1/search?name=${query}&count=5&language=en&format=json`;
+        try {
+            const res = await fetch(url);
+            const data = await res.json();
+            if(data.results) renderSuggestions(data.results);
+        } catch(e) { console.error(e); }
+    }
+
+    function renderSuggestions(cities) {
+        suggestions.innerHTML = '';
+        suggestions.style.display = 'block';
+        cities.forEach(city => {
+            const li = document.createElement('li');
+            li.innerText = `${city.name}, ${city.country}`;
+            li.onclick = () => {
+                cityInput.value = city.name;
+                suggestions.style.display = 'none';
+                fetchWeatherData(city.latitude, city.longitude, city.name, city.country);
+            };
+            suggestions.appendChild(li);
+        });
+    }
+
+    async function fetchWeatherData(lat, lon, city, country) {
+        // Fetch Current, Hourly (24h), and Daily (7d)
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,rain,weather_code,surface_pressure,wind_speed_10m,wind_direction_10m&hourly=temperature_2m,visibility&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max&timezone=auto`;
+
+        try {
+            const res = await fetch(url);
+            const data = await res.json();
+            updateDashboard(data, city, country);
+        } catch(e) { console.error("Weather fetch failed", e); }
+    }
+
+    function updateDashboard(data, city, country) {
+        const current = data.current;
+        const daily = data.daily;
+        const hourly = data.hourly;
+
+        // --- A. Left Panel Updates ---
+        document.getElementById('locationDisplay').innerText = `${city}, ${country}`;
+        document.getElementById('mainTemp').innerText = Math.round(current.temperature_2m) + "°";
+        
+        // Date formatting
+        const now = new Date();
+        document.getElementById('currentDate').innerText = now.toLocaleDateString('en-US', { weekday: 'long', hour: '2-digit', minute:'2-digit' });
+
+        // Weather Icon & Desc
+        const wInfo = getWeatherCode(current.weather_code);
+        document.getElementById('weatherDesc').innerText = wInfo.label;
+        document.getElementById('mainIcon').className = `fa-solid ${wInfo.icon}`;
+
+        // --- B. Highlights Grid ---
+        // UV Index (from daily max of today)
+        const uv = daily.uv_index_max[0];
+        document.getElementById('uvValue').innerText = uv;
+        document.getElementById('uvStatus').innerText = uv > 5 ? "High" : (uv > 2 ? "Moderate" : "Low");
+
+        // Wind
+        document.getElementById('windValue').innerText = current.wind_speed_10m;
+        document.getElementById('windDir').innerText = `Dir: ${current.wind_direction_10m}°`;
+
+        // Sunrise/Sunset
+        const sunrise = new Date(daily.sunrise[0]).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+        const sunset = new Date(daily.sunset[0]).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+        document.getElementById('sunrise').innerText = `☀️ ${sunrise}`;
+        document.getElementById('sunset').innerText = `🌑 ${sunset}`;
+
+        // Humidity
+        document.getElementById('humidity').innerText = current.relative_humidity_2m + "%";
+
+        // Visibility (Visibility is hourly, take current hour index)
+        const currentHourIndex = new Date().getHours();
+        const visKM = hourly.visibility[currentHourIndex] / 1000;
+        document.getElementById('visibility').innerText = visKM + " km";
+
+        // Pressure
+        document.getElementById('pressure').innerText = Math.round(current.surface_pressure) + " hPa";
+
+
+        // --- C. Update Chart (24 Hours) ---
+        updateChart(hourly.temperature_2m.slice(0, 24), hourly.time.slice(0, 24));
+
+
+        // --- D. 7-Day Forecast ---
+        const forecastRow = document.getElementById('forecastRow');
+        forecastRow.innerHTML = '';
+        
+        for(let i=0; i<7; i++) {
+            const date = new Date(daily.time[i]);
+            const dayName = i === 0 ? "Today" : date.toLocaleDateString('en-US', { weekday: 'short' });
+            const icon = getWeatherCode(daily.weather_code[i]).icon;
+            const max = Math.round(daily.temperature_2m_max[i]);
+            const min = Math.round(daily.temperature_2m_min[i]);
+
+            const div = document.createElement('div');
+            div.className = 'day-card';
+            div.innerHTML = `
+                <div>${dayName}</div>
+                <i class="fa-solid ${icon}"></i>
+                <div style="font-weight:bold">${max}°</div>
+                <div style="font-size:0.8rem; opacity:0.7">${min}°</div>
+            `;
+            forecastRow.appendChild(div);
+        }
+    }
+
+    // --- Chart.js Logic ---
+    function updateChart(temps, times) {
+        const ctx = document.getElementById('tempChart').getContext('2d');
+        const labels = times.map(t => new Date(t).getHours() + ":00");
+
+        if(tempChartInstance) tempChartInstance.destroy();
+
+        tempChartInstance = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: 'Temp (°C)',
+                    data: temps,
+                    borderColor: 'rgba(255, 255, 255, 0.9)',
+                    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+                    borderWidth: 2,
+                    pointBackgroundColor: '#fff',
+                    tension: 0.4, // Smooth curve
+                    fill: true
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: { ticks: { color: 'rgba(255,255,255,0.7)' }, grid: { display: false } },
+                    y: { ticks: { color: 'rgba(255,255,255,0.7)' }, grid: { color: 'rgba(255,255,255,0.1)' } }
+                }
+            }
+        });
+    }
+
+    // Helper: Weather Codes
+    function getWeatherCode(code) {
+        if (code === 0) return { label: "Sunny", icon: "fa-sun" };
+        if (code <= 3) return { label: "Partly Cloudy", icon: "fa-cloud-sun" };
+        if (code <= 48) return { label: "Fog", icon: "fa-smog" };
+        if (code <= 67) return { label: "Rain", icon: "fa-cloud-rain" };
+        if (code <= 77) return { label: "Snow", icon: "fa-snowflake" };
+        if (code >= 95) return { label: "Thunderstorm", icon: "fa-bolt" };
+        return { label: "Cloudy", icon: "fa-cloud" };
+    }
+
+</script>
+</body>
+</html>
